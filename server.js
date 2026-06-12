@@ -89,20 +89,44 @@ function loadMatchSchedule() {
   const schedule = [];
   try {
     const filePath = path.join(__dirname, "lich_thi_dau.csv");
-    const fileContent = fs.readFileSync(filePath, "utf8");
+    let fileContent = fs.readFileSync(filePath, "utf8");
+
+    // Xử lý dòng lỗi xuống hàng bất ngờ ở vị trí "Saudi Arabia \n vs Uruguay"
+    fileContent = fileContent.replace(
+      /Saudi Arabia\s*\r?\n\s*vs/g,
+      "Saudi Arabia vs",
+    );
+
     const parsedData = CSV.parse(fileContent);
 
     // Duyệt dữ liệu bỏ qua dòng tiêu đề
     for (let i = 1; i < parsedData.length; i++) {
       const row = parsedData[i];
+      // File có các cột: STT(0), Ngày(1), Giờ(2), Vòng đấu(3), Trận đấu(4), Kênh trực tiếp(5)
       if (row.length >= 6) {
+        const matchTeams = row[4].trim(); // Ví dụ: "Mexico vs Nam Phi"
+        let teamA = matchTeams;
+        let teamB = "";
+
+        // Tách Đội A và Đội B bằng từ khóa "vs" hoặc "vs."
+        if (matchTeams.toLowerCase().includes(" vs ")) {
+          const parts = matchTeams.split(/ vs /i);
+          teamA = parts[0].trim();
+          teamB = parts[1].trim();
+        } else if (matchTeams.toLowerCase().includes(" vs")) {
+          // Phòng trường hợp xuống dòng sót
+          const parts = matchTeams.split(/ vs/i);
+          teamA = parts[0].trim();
+          teamB = parts[1].trim();
+        }
+
         schedule.push({
-          date: row[0].trim(), // Cột Ngày (DD/MM)
-          time: row[1].trim(), // Cột Giờ (HH:mm)
-          round: row[2].trim(), // Cột Vòng đấu/Bảng
-          teamA: row[3].trim(), // Cột Đội A
-          teamB: row[4].trim(), // Cột Đội B
-          channels: row[5].trim(), // Cột Kênh phát sóng
+          date: row[1].trim(), // Cột Ngày (DD/MM) - Sửa từ row[0] sang row[1]
+          time: row[2].trim(), // Cột Giờ (HH:mm) - Sửa từ row[1] sang row[2]
+          round: row[3].trim(), // Cột Vòng đấu/Bảng - Sửa từ row[2] sang row[3]
+          teamA: teamA, // Đội A tách từ cột Trận đấu
+          teamB: teamB, // Đội B tách từ cột Trận đấu
+          channels: row[5].trim(), // Cột Kênh phát sóng - Sửa từ row[5] (giữ nguyên nhưng lấy đúng giá trị thực)
         });
       }
     }
@@ -135,6 +159,11 @@ function formatMatch(match, channelLinks) {
       return link ? `[${ch}](${link})` : ch;
     })
     .join(" | ");
+
+  // Nếu trận đấu đặc biệt không có Đội B (ví dụ: Lễ trao giải)
+  if (!match.teamB) {
+    return `${match.date} ${match.time}\n${match.round}\n🏅 ${match.teamA}\n${formattedChannels}\n\n`;
+  }
 
   return `${match.date} ${match.time}\n${match.round}\n${flagA} ${match.teamA} - ${match.teamB} ${flagB}\n${formattedChannels}\n\n`;
 }
